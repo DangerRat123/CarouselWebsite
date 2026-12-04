@@ -127,7 +127,7 @@
   var step = 360 / COUNT;
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  var LEAD = 0.3;   // how far ahead the ring is pulled while a button is held (bigger = faster)
+  var LEAD = 0.2;   // how far ahead the ring is pulled while a button is held (bigger = faster)
   var holdDir = 0, holdT0 = 0, holdBase = 0;
 
   function go(n) { target += n; }
