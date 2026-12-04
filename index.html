@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cards</title>
+<style>
+  :root { --gap: 18px; --card-w: min(62vw, 320px); }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; background: #000; overflow: hidden; }
+  .stage { position: relative; width: 100%; height: 100%; touch-action: pan-y; }
+  .card {
+    position: absolute; top: 50%; left: 50%;
+    width: var(--card-w);
+    will-change: transform;
+    user-select: none; -webkit-user-drag: none;
+  }
+  .card img { display: block; width: 100%; height: auto; pointer-events: none; }
+  .arrow {
+    position: absolute; top: 50%; z-index: 2;
+    width: 56px; height: 56px; transform: translateY(-50%);
+    background: none; border: 0; cursor: pointer; color: #fff; opacity: .55;
+    transition: opacity .2s; display: grid; place-items: center;
+  }
+  .arrow:hover, .arrow:focus-visible { opacity: 1; outline: none; }
+  .arrow svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  .prev { left: 12px; } .next { right: 12px; }
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+  <button class="arrow prev" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M15 4 7 12l8 8"/></svg></button>
+  <button class="arrow next" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8"/></svg></button>
+</div>
+<script>
+(function () {
+  // ---- settings ----
+  var FOLDER = 'cards';   // folder (next to index.html) that holds the images
+  var COUNT = 12;         // number of images: untitled_1.png ... untitled_12.png
+  // ------------------
+  var stage = document.getElementById('stage');
+  var cards = [];
+  for (var i = 1; i <= COUNT; i++) {
+    var c = document.createElement('div');
+    c.className = 'card';
+    var img = document.createElement('img');
+    img.src = FOLDER + '/untitled_' + i + '.png';
+    img.alt = '';
+    img.draggable = false;
+    c.appendChild(img);
+    stage.appendChild(c);
+    cards.push(c);
+  }
+
+  var target = 0, pos = 0;
+  var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function go(n) { target += n; }
+  document.querySelector('.prev').onclick = function () { go(-1); };
+  document.querySelector('.next').onclick = function () { go(1); };
+  addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowLeft') go(-1);
+    if (e.key === 'ArrowRight') go(1);
+  });
+
+  var sx = null;
+  stage.addEventListener('pointerdown', function (e) { sx = e.clientX; });
+  addEventListener('pointerup', function (e) {
+    if (sx === null) return;
+    var dx = e.clientX - sx; sx = null;
+    if (Math.abs(dx) > 40) go(dx < 0 ? 1 : -1);
+  });
+
+  function frame(ms) {
+    var t = ms / 1000;
+    pos += (target - pos) * 0.07;
+    var w = cards[0].offsetWidth;
+    var gap = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--gap')) || 18;
+    var step = w + gap;
+    var drift = reduce ? 0 : Math.sin(t * 0.35) * 0.12;
+
+    for (var i = 0; i < COUNT; i++) {
+      var rel = (((i - pos - drift) % COUNT) + COUNT + COUNT / 2) % COUNT - COUNT / 2;
+      var x = rel * step;
+      var y = reduce ? 0 : Math.sin(t * 0.9 + i * 0.7) * 16;
+      var r = reduce ? 0 : Math.sin(t * 0.7 + i * 0.7 + 1) * 1.6;
+      cards[i].style.transform =
+        'translate(-50%,-50%) translate(' + x.toFixed(2) + 'px,' + y.toFixed(2) + 'px) rotate(' + r.toFixed(2) + 'deg)';
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
