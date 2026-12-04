@@ -61,7 +61,7 @@
   var BACK   = 'back.png';   // card back image, inside the same folder
   var DARK   = [10, 10, 12]; // dither colours (dark / light)
   var LIGHT  = [30, 30, 34];
-  var PIXEL  = 3;            // dither pixel size
+  var PIXEL  = 2;            // dither pixel size
   // ------------------
 
   // ---------- dithered background ----------
@@ -163,11 +163,11 @@
       cards[i].style.transform =
         'translateY(' + (-cards[i].offsetHeight / 2).toFixed(2) + 'px) rotateY(' + (i * step) + 'deg) translateZ(' + radius.toFixed(1) + 'px)';
 
-      // soften cards as they turn away from the front (applied to the faces, so the 3D flip still works)
+      // darken cards as they turn away from the front (brightness, not transparency, so they stay solid in front of the dither)
       var d = ((i - pos - drift) % COUNT + COUNT * 1.5) % COUNT - COUNT / 2;
-      var o = (0.55 + Math.cos(d * step * Math.PI / 180) * 0.45).toFixed(2);
-      fronts[i].style.opacity = o;
-      backs[i].style.opacity = o;
+      var b = (0.55 + Math.cos(d * step * Math.PI / 180) * 0.45).toFixed(2);
+      fronts[i].style.filter = 'brightness(' + b + ')';
+      backs[i].style.filter = 'brightness(' + b + ')';
     }
     requestAnimationFrame(frame);
   }
