@@ -5,11 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cards</title>
 <style>
-  :root { --gap: 18px; --card-w: min(56vw, 300px); --bg: #1f1f22; }
+  :root { --gap: 18px; --card-w: min(56vw, 300px); --bg: #0c0c0e; }
   * { box-sizing: border-box; margin: 0; }
   html, body { height: 100%; background: var(--bg); overflow: hidden; }
+  #dither {
+    position: fixed; inset: 0; width: 100%; height: 100%;
+    image-rendering: pixelated; pointer-events: none; z-index: 0;
+  }
   .stage {
-    position: relative; width: 100%; height: 100%;
+    position: relative; z-index: 1; width: 100%; height: 100%;
     perspective: 1700px; perspective-origin: 50% 45%;
     touch-action: pan-y;
   }
@@ -21,11 +25,16 @@
     position: absolute; top: 0; left: 0;
     width: var(--card-w);
     margin-left: calc(var(--card-w) / -2);
-    backface-visibility: hidden; -webkit-backface-visibility: hidden;
-    will-change: transform, opacity;
+    transform-style: preserve-3d;
     user-select: none; -webkit-user-drag: none;
   }
-  .card img { display: block; width: 100%; height: auto; pointer-events: none; }
+  .face { backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+  .front { display: block; width: 100%; height: auto; pointer-events: none; }
+  .back {
+    position: absolute; inset: 0; background: #000;
+    transform: rotateY(180deg);
+  }
+  .back img { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
   .arrow {
     position: absolute; top: 50%; z-index: 2;
     width: 56px; height: 56px; transform: translateY(-50%);
@@ -38,6 +47,7 @@
 </style>
 </head>
 <body>
+<canvas id="dither"></canvas>
 <div class="stage" id="stage">
   <div class="ring" id="ring"></div>
   <button class="arrow prev" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M15 4 7 12l8 8"/></svg></button>
@@ -46,22 +56,71 @@
 <script>
 (function () {
   // ---- settings ----
-  var FOLDER = 'cards';   // folder (next to index.html) that holds the images
-  var COUNT = 12;         // number of images: untitled_1.png ... untitled_12.png
+  var FOLDER = 'cards';      // folder (next to index.html) that holds the images
+  var COUNT  = 12;           // number of images: untitled_1.png ... untitled_12.png
+  var BACK   = 'back.png';   // card back image, inside the same folder
+  var DARK   = [10, 10, 12]; // dither colours (dark / light)
+  var LIGHT  = [30, 30, 34];
+  var PIXEL  = 3;            // dither pixel size
   // ------------------
+
+  // ---------- dithered background ----------
+  var bayer = [
+     0,32, 8,40, 2,34,10,42,
+    48,16,56,24,50,18,58,26,
+    12,44, 4,36,14,46, 6,38,
+    60,28,52,20,62,30,54,22,
+     3,35,11,43, 1,33, 9,41,
+    51,19,59,27,49,17,57,25,
+    15,47, 7,39,13,45, 5,37,
+    63,31,55,23,61,29,53,21
+  ];
+  var cv = document.getElementById('dither');
+  function drawDither() {
+    var w = Math.ceil(innerWidth / PIXEL), h = Math.ceil(innerHeight / PIXEL);
+    cv.width = w; cv.height = h;
+    var ctx = cv.getContext('2d');
+    var img = ctx.createImageData(w, h), d = img.data;
+    var cx = w / 2, cy = h * 0.5, maxR = Math.sqrt(cx * cx + cy * cy);
+    for (var y = 0; y < h; y++) {
+      for (var x = 0; x < w; x++) {
+        var dist = Math.sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy)) / maxR;
+        var v = Math.max(0, 1 - dist * 1.35);        // lighter in the middle, fading out
+        v = 0.12 + v * 0.7;
+        var on = v > (bayer[(y % 8) * 8 + (x % 8)] + 0.5) / 64;
+        var c = on ? LIGHT : DARK, i = (y * w + x) * 4;
+        d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+  drawDither();
+  var rt; addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(drawDither, 150); });
+
+  // ---------- cards ----------
   var ring = document.getElementById('ring');
   var stage = document.getElementById('stage');
-  var cards = [];
+  var cards = [], fronts = [], backs = [];
   for (var i = 1; i <= COUNT; i++) {
     var c = document.createElement('div');
     c.className = 'card';
-    var img = document.createElement('img');
-    img.src = FOLDER + '/untitled_' + i + '.png';
-    img.alt = '';
-    img.draggable = false;
-    c.appendChild(img);
+
+    var f = document.createElement('img');
+    f.className = 'face front';
+    f.src = FOLDER + '/untitled_' + i + '.png';
+    f.alt = ''; f.draggable = false;
+
+    var b = document.createElement('div');
+    b.className = 'face back';
+    var bi = document.createElement('img');
+    bi.src = FOLDER + '/' + BACK;
+    bi.alt = ''; bi.draggable = false;
+    bi.onerror = function () { this.remove(); };   // falls back to plain black
+    b.appendChild(bi);
+
+    c.appendChild(f); c.appendChild(b);
     ring.appendChild(c);
-    cards.push(c);
+    cards.push(c); fronts.push(f); backs.push(b);
   }
 
   var target = 0, pos = 0;
@@ -93,10 +152,10 @@
     var radius = (w + gap) / (2 * Math.tan(Math.PI / COUNT));
 
     // the whole ring moves as one: slow turn, gentle float and tilt
-    var drift = reduce ? 0 : Math.sin(t * 0.35) * 0.1;
-    var tilt  = reduce ? -5 : -5 + Math.sin(t * 0.25) * 1.5;
+    var drift  = reduce ? 0 : Math.sin(t * 0.35) * 0.1;
+    var tilt   = reduce ? -5 : -5 + Math.sin(t * 0.25) * 1.5;
     var float_ = reduce ? 0 : Math.sin(t * 0.6) * 12;
-    var roll  = reduce ? 0 : Math.sin(t * 0.45) * 1.2;
+    var roll   = reduce ? 0 : Math.sin(t * 0.45) * 1.2;
     ring.style.transform =
       'translateY(' + float_.toFixed(2) + 'px) translateZ(' + (-radius).toFixed(1) + 'px) rotateX(' + tilt.toFixed(2) + 'deg) rotateZ(' + roll.toFixed(2) + 'deg) rotateY(' + (-(pos + drift) * step).toFixed(3) + 'deg)';
 
@@ -104,10 +163,11 @@
       cards[i].style.transform =
         'translateY(' + (-cards[i].offsetHeight / 2).toFixed(2) + 'px) rotateY(' + (i * step) + 'deg) translateZ(' + radius.toFixed(1) + 'px)';
 
-      // fade cards as they turn away from the front
+      // soften cards as they turn away from the front (applied to the faces, so the 3D flip still works)
       var d = ((i - pos - drift) % COUNT + COUNT * 1.5) % COUNT - COUNT / 2;
-      var f = Math.cos(d * step * Math.PI / 180);
-      cards[i].style.opacity = Math.max(0.25, Math.min(1, 0.25 + f * 0.85)).toFixed(2);
+      var o = (0.55 + Math.cos(d * step * Math.PI / 180) * 0.45).toFixed(2);
+      fronts[i].style.opacity = o;
+      backs[i].style.opacity = o;
     }
     requestAnimationFrame(frame);
   }
