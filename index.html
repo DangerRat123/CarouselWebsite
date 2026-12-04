@@ -5,14 +5,24 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cards</title>
 <style>
-  :root { --gap: 18px; --card-w: min(62vw, 320px); }
+  :root { --gap: 18px; --card-w: min(56vw, 300px); --bg: #1f1f22; }
   * { box-sizing: border-box; margin: 0; }
-  html, body { height: 100%; background: #000; overflow: hidden; }
-  .stage { position: relative; width: 100%; height: 100%; touch-action: pan-y; }
+  html, body { height: 100%; background: var(--bg); overflow: hidden; }
+  .stage {
+    position: relative; width: 100%; height: 100%;
+    perspective: 1700px; perspective-origin: 50% 45%;
+    touch-action: pan-y;
+  }
+  .ring {
+    position: absolute; top: 50%; left: 50%; width: 0; height: 0;
+    transform-style: preserve-3d;
+  }
   .card {
-    position: absolute; top: 50%; left: 50%;
+    position: absolute; top: 0; left: 0;
     width: var(--card-w);
-    will-change: transform;
+    margin-left: calc(var(--card-w) / -2);
+    backface-visibility: hidden; -webkit-backface-visibility: hidden;
+    will-change: transform, opacity;
     user-select: none; -webkit-user-drag: none;
   }
   .card img { display: block; width: 100%; height: auto; pointer-events: none; }
@@ -29,6 +39,7 @@
 </head>
 <body>
 <div class="stage" id="stage">
+  <div class="ring" id="ring"></div>
   <button class="arrow prev" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M15 4 7 12l8 8"/></svg></button>
   <button class="arrow next" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8"/></svg></button>
 </div>
@@ -38,6 +49,7 @@
   var FOLDER = 'cards';   // folder (next to index.html) that holds the images
   var COUNT = 12;         // number of images: untitled_1.png ... untitled_12.png
   // ------------------
+  var ring = document.getElementById('ring');
   var stage = document.getElementById('stage');
   var cards = [];
   for (var i = 1; i <= COUNT; i++) {
@@ -48,11 +60,12 @@
     img.alt = '';
     img.draggable = false;
     c.appendChild(img);
-    stage.appendChild(c);
+    ring.appendChild(c);
     cards.push(c);
   }
 
   var target = 0, pos = 0;
+  var step = 360 / COUNT;
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   function go(n) { target += n; }
@@ -74,18 +87,27 @@
   function frame(ms) {
     var t = ms / 1000;
     pos += (target - pos) * 0.07;
+
     var w = cards[0].offsetWidth;
     var gap = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--gap')) || 18;
-    var step = w + gap;
-    var drift = reduce ? 0 : Math.sin(t * 0.35) * 0.12;
+    var radius = (w + gap) / (2 * Math.tan(Math.PI / COUNT));
+
+    // the whole ring moves as one: slow turn, gentle float and tilt
+    var drift = reduce ? 0 : Math.sin(t * 0.35) * 0.1;
+    var tilt  = reduce ? -5 : -5 + Math.sin(t * 0.25) * 1.5;
+    var float_ = reduce ? 0 : Math.sin(t * 0.6) * 12;
+    var roll  = reduce ? 0 : Math.sin(t * 0.45) * 1.2;
+    ring.style.transform =
+      'translateY(' + float_.toFixed(2) + 'px) translateZ(' + (-radius).toFixed(1) + 'px) rotateX(' + tilt.toFixed(2) + 'deg) rotateZ(' + roll.toFixed(2) + 'deg) rotateY(' + (-(pos + drift) * step).toFixed(3) + 'deg)';
 
     for (var i = 0; i < COUNT; i++) {
-      var rel = (((i - pos - drift) % COUNT) + COUNT + COUNT / 2) % COUNT - COUNT / 2;
-      var x = rel * step;
-      var y = reduce ? 0 : Math.sin(t * 0.9 + i * 0.7) * 16;
-      var r = reduce ? 0 : Math.sin(t * 0.7 + i * 0.7 + 1) * 1.6;
       cards[i].style.transform =
-        'translate(-50%,-50%) translate(' + x.toFixed(2) + 'px,' + y.toFixed(2) + 'px) rotate(' + r.toFixed(2) + 'deg)';
+        'translateY(' + (-cards[i].offsetHeight / 2).toFixed(2) + 'px) rotateY(' + (i * step) + 'deg) translateZ(' + radius.toFixed(1) + 'px)';
+
+      // fade cards as they turn away from the front
+      var d = ((i - pos - drift) % COUNT + COUNT * 1.5) % COUNT - COUNT / 2;
+      var f = Math.cos(d * step * Math.PI / 180);
+      cards[i].style.opacity = Math.max(0.25, Math.min(1, 0.25 + f * 0.85)).toFixed(2);
     }
     requestAnimationFrame(frame);
   }
