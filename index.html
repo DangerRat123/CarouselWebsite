@@ -127,12 +127,36 @@
   var step = 360 / COUNT;
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+  var LEAD = 0.45;   // how far ahead the ring is pulled while a button is held (bigger = faster)
+  var holdDir = 0, holdT0 = 0, holdBase = 0;
+
   function go(n) { target += n; }
-  document.querySelector('.prev').onclick = function () { go(-1); };
-  document.querySelector('.next').onclick = function () { go(1); };
+  function startHold(dir) {
+    if (holdDir) return;
+    holdDir = dir; holdT0 = performance.now(); holdBase = Math.round(target);
+  }
+  function endHold() {
+    if (!holdDir) return;
+    if (performance.now() - holdT0 < 220) target = holdBase + holdDir;   // quick tap = one card
+    else target = Math.round(pos + holdDir * LEAD);                       // long hold = glide to rest on a card
+    holdDir = 0;
+  }
+  function bindHold(sel, dir) {
+    var el = document.querySelector(sel);
+    el.addEventListener('pointerdown', function (e) { e.preventDefault(); startHold(dir); });
+  }
+  bindHold('.prev', -1);
+  bindHold('.next', 1);
+  addEventListener('pointerup', endHold);
+  addEventListener('pointercancel', endHold);
+  addEventListener('blur', endHold);
   addEventListener('keydown', function (e) {
-    if (e.key === 'ArrowLeft') go(-1);
-    if (e.key === 'ArrowRight') go(1);
+    if (e.repeat) return;
+    if (e.key === 'ArrowLeft') startHold(-1);
+    if (e.key === 'ArrowRight') startHold(1);
+  });
+  addEventListener('keyup', function (e) {
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') endHold();
   });
 
   var sx = null;
@@ -145,7 +169,9 @@
 
   function frame(ms) {
     var t = ms / 1000;
-    pos += (target - pos) * 0.07;
+    var dt = Math.min(0.05, t - (frame.last || t)); frame.last = t;
+    if (holdDir) target = pos + holdDir * LEAD;      // keep the target just ahead = steady, seamless turning
+    pos += (target - pos) * (1 - Math.exp(-dt * 4.5));
 
     var w = cards[0].offsetWidth;
     var gap = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--gap')) || 18;
